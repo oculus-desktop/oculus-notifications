@@ -1,6 +1,6 @@
 project(
-    'io.elementary.notifications', 'vala', 'c',
-    version: '8.1.2',
+    'com.oculusdesktop.notifications', 'vala', 'c',
+    version: '27.0',
     meson_version : '>= 0.57'
 )
 

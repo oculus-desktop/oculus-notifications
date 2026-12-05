@@ -1,5 +1,5 @@
 executable(
-    'io.elementary.notifications.demo',
+    'com.oculusdesktop.notifications.demo',
     'Application.vala',
     'MainWindow.vala',
     dependencies : [
@@ -16,6 +16,6 @@ applications_dir = join_paths(
 )
 
 install_data(
-    'io.elementary.notifications.demo.desktop',
+    'com.oculusdesktop.notifications.demo.desktop',
     install_dir: applications_dir
 )

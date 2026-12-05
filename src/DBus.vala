@@ -74,7 +74,7 @@ public class Notifications.Server : Object {
         out string version,
         out string spec_version
     ) throws DBusError, IOError {
-        name = "io.elementary.notifications";
+        name = "com.oculusdesktop.notifications";
         vendor = "elementaryOS";
         version = "0.1";
         spec_version = "1.3";

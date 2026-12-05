@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Notifications Demo
 Comment=A demo to test the notification server
-Exec=io.elementary.notifications.demo
-Icon=io.elementary.notifications
+Exec=com.oculusdesktop.notifications.demo
+Icon=com.oculusdesktop.notifications
 Type=Application
 NoDisplay=true

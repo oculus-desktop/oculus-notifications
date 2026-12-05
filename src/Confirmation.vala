@@ -33,7 +33,7 @@ public class Notifications.Confirmation : AbstractBubble {
     construct {
         var image = new Gtk.Image.from_icon_name (icon_name);
 
-        var symbol = new Notifications.Symbol ("/io/elementary/notifications/icons/audio-volume.svg");
+        var symbol = new Notifications.Symbol ("/com/oculusdesktop/notifications/icons/audio-volume.svg");
 
         var stack = new Gtk.Stack ();
         stack.add_named (symbol, "symbol");

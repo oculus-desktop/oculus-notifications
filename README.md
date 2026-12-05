@@ -19,7 +19,7 @@ Run `meson build` to configure the build environment. Change to the build direct
     cd build
     ninja
 
-To install, use `ninja install`, then execute with `io.elementary.notifications`
+To install, use `ninja install`, then execute with `com.oculusdesktop.notifications`
 
     ninja install
-    io.elementary.notifications
+    com.oculusdesktop.notifications

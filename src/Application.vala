@@ -23,7 +23,7 @@ public class Notifications.Application : Gtk.Application {
 
     public Application () {
         Object (
-            application_id: "io.elementary.notifications",
+            application_id: "com.oculusdesktop.notifications",
             flags: ApplicationFlags.IS_SERVICE | ApplicationFlags.ALLOW_REPLACEMENT
         );
     }

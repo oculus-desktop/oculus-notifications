@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/io/elementary/notifications">
+  <gresource prefix="/com/oculusdesktop/notifications">
     <file alias="Application.css" compressed="true">application.css</file>
     <file compressed="true" preprocess="xml-stripblanks">icons/audio-volume.svg</file>
   </gresource>
-  <gresource prefix="/io/elementary/notifications/icons">
+  <gresource prefix="/com/oculusdesktop/notifications/icons">
     <file alias="48x48/status/audio-input-microphone-symbolic.svg" compressed="true" preprocess="xml-stripblanks">icons/microphone.svg</file>
     <file alias="48x48/status/microphone-sensitivity-muted-symbolic.svg" compressed="true" preprocess="xml-stripblanks">icons/muted.svg</file>
 
