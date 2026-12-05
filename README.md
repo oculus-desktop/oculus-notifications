@@ -1,7 +1,7 @@
 # Notifications
-[![Translation status](https://l10n.elementary.io/widgets/desktop/-/notifications-extra/svg-badge.svg)](https://l10n.elementary.io/engage/desktop/?utm_source=widget)
+A Gtk notification server for Oculus Desktop.
 
-a Gtk notification server for Pantheon
+Based on upstream work by elementary, Inc. ([elementary/notifications](https://github.com/elementary/notifications)).
 
 ## Building, Testing, and Installation
 

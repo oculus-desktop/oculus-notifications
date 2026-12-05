@@ -10,7 +10,8 @@
   <name>Notifications</name>
   <summary>Notification bubbles and sounds for the desktop</summary>
   <description>
-    <p>A notification server for Pantheon</p>
+    <p>A notification server for Oculus Desktop</p>
+    <p>Based on upstream work by elementary, Inc.</p>
   </description>
 
   <content_rating type="oars-1.1" />
@@ -19,17 +20,14 @@
     <binary>io.elementary.notifications</binary>
   </provides>
 
-  <url type="homepage">http://elementary.io</url>
-  <url type="bugtracker">https://github.com/elementary/notifications/issues</url>
-  <url type="donation">https://elementary.io/get-involved#funding</url>
-  <url type="help">https://github.com/elementary/notifications/discussions/categories/q-a</url>
-  <url type="translate">https://l10n.elementary.io/engage/desktop/</url>
+  <url type="homepage">https://oculusdesktop.com/</url>
+  <url type="bugtracker">https://github.com/oculus-desktop/os-image/issues</url>
+  <url type="help">https://oculusdesktop.com/help</url>
 
-  <developer id="org.elementaryos">
-    <name>elementary, Inc.</name>
+  <developer id="com.oculusdesktop">
+    <name>Oculus Desktop Project</name>
   </developer>
-  <project_group>elementary</project_group>
-  <update_contact>contact_at_elementary.io</update_contact>
+  <project_group>Oculus Desktop</project_group>
 
   <releases>
     <release version="8.1.2" date="2025-11-19" urgency="medium">
@@ -40,8 +38,8 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/notifications/issues/279">Notification Focus Settings</issue>
-        <issue url="https://github.com/elementary/notifications/issues/284">Missing, notification banner icon</issue>
+        <issue>Notification Focus Settings</issue>
+        <issue>Missing, notification banner icon</issue>
       </issues>
     </release>
 
@@ -53,8 +51,8 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/notifications/issues/155">Port Notifications to GTK4</issue>
-        <issue url="https://github.com/elementary/notifications/issues/263">Notifications are using Fd.o sound theme</issue>
+        <issue>Port Notifications to GTK4</issue>
+        <issue>Notifications are using Fd.o sound theme</issue>
       </issues>
     </release>
 
@@ -66,7 +64,7 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/notifications/issues/238">Notifications are not accessible with Orca and keyboard</issue>
+        <issue>Notifications are not accessible with Orca and keyboard</issue>
       </issues>
     </release>
 
@@ -78,7 +76,7 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/notifications/issues/222">FTBFS with Vala 0.56.16</issue>
+        <issue>FTBFS with Vala 0.56.16</issue>
       </issues>
     </release>
 
@@ -91,9 +89,9 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/notifications/issues/104">Notifications are closed automatically with reason expired</issue>
-        <issue url="https://github.com/elementary/notifications/issues/208">All notifications' settings belong to the other category</issue>
-        <issue url="https://github.com/elementary/notifications/issues/212">Invisible notification blocking input</issue>
+        <issue>Notifications are closed automatically with reason expired</issue>
+        <issue>All notifications' settings belong to the other category</issue>
+        <issue>Invisible notification blocking input</issue>
       </issues>
     </release>
 
@@ -106,9 +104,9 @@
         </ul>
       </description>
       <issues>
-        <issue url="https://github.com/elementary/wingpanel-indicator-notifications/issues/245">Turning off sounds for "Other" notifications still plays sounds</issue>
-        <issue url="https://github.com/elementary/notifications/issues/196">Send Critical Notifications regardless of Do Not Disturb</issue>
-        <issue url="https://github.com/elementary/notifications/issues/86">Should critical notifications bypass DND?</issue>
+        <issue>Turning off sounds for "Other" notifications still plays sounds</issue>
+        <issue>Send Critical Notifications regardless of Do Not Disturb</issue>
+        <issue>Should critical notifications bypass DND?</issue>
       </issues>
     </release>
 
