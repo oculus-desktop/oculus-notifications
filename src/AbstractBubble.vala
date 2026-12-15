@@ -46,8 +46,8 @@ public class Notifications.AbstractBubble : Gtk.Window {
     private uint timeout_id;
 
     private double current_swipe_progress = 1.0;
-    private Pantheon.Desktop.Shell? desktop_shell;
-    private Pantheon.Desktop.Panel? desktop_panel;
+    private OculusDesktop.Shell? desktop_shell;
+    private OculusDesktop.SurfaceExtras? surface_extras;
 
     static construct {
         var transparency_schema = SettingsSchemaSource.get_default ().lookup ("io.elementary.desktop.wingpanel", true);
@@ -144,11 +144,11 @@ public class Notifications.AbstractBubble : Gtk.Window {
 
         current_swipe_progress = carousel.position;
 
-        if (desktop_panel != null) {
+        if (surface_extras != null) {
             int left, right;
             get_blur_margins (out left, out right);
 
-            desktop_panel.add_blur (left, right, 16, 16, 9);
+            surface_extras.add_blur (left, right, 16, 16, 9);
         }
     }
 
@@ -213,13 +213,13 @@ public class Notifications.AbstractBubble : Gtk.Window {
     }
 
     public void registry_handle_global (Wl.Registry wl_registry, uint32 name, string @interface, uint32 version) {
-        if (@interface == "io_elementary_pantheon_shell_v1") {
-            desktop_shell = wl_registry.bind<Pantheon.Desktop.Shell> (name, ref Pantheon.Desktop.Shell.iface, uint32.min (version, 1));
+        if (@interface == "oculus_desktop_shell_v1" && version >= 2) {
+            desktop_shell = wl_registry.bind<OculusDesktop.Shell> (name, ref OculusDesktop.Shell.iface, 2);
             unowned var surface = get_surface ();
             if (surface is Gdk.Wayland.Surface) {
                 unowned var wl_surface = ((Gdk.Wayland.Surface) surface).get_wl_surface ();
-                desktop_panel = desktop_shell.get_panel (wl_surface);
-                desktop_panel.add_blur (16, 16, 16, 16, 9);
+                surface_extras = desktop_shell.get_surface_extras (wl_surface);
+                surface_extras.add_blur (16, 16, 16, 16, 9);
             }
         }
     }

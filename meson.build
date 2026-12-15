@@ -40,7 +40,7 @@ executable(
         dependency('gtk4-wayland'),
         dependency ('libadwaita-1'),
         dependency('wayland-client'),
-        pantheon_desktop_shell_dep
+        oculus_desktop_shell_dep
     ],
     install : true
 )
