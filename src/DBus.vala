@@ -176,7 +176,11 @@ public class Notifications.Server : Object {
                         bubbles[id] = new Bubble (notification);
                         bubbles[id].insert_action_group ("fdo", action_group);
                         bubbles[id].close_request.connect (() => {
-                            bubbles[id] = null;
+                            // An expired one stays known without a bubble; a closed one is already gone
+                            if (bubbles.has_key (id)) {
+                                bubbles[id] = null;
+                            }
+
                             return Gdk.EVENT_PROPAGATE;
                         });
                         bubbles[id].closed.connect ((res) => {

@@ -153,8 +153,9 @@ private void test_replace_and_close () {
     wait_for (() => "NotificationClosed %u 3".printf (id) in signals);
     assert (window_with ("Downloaded") == null);
 
-    /* The specification wants an error for an id that names no notification. (Closing the same one twice should fail
-     * too, but does not at present: the bubble's close handler puts the id back.) */
+    /* The specification wants an error for an id that names no notification, closed ones included */
+    call ("CloseNotification", new Variant ("(u)", id), out failure);
+    assert (failure != null);
     call ("CloseNotification", new Variant ("(u)", id + 1000), out failure);
     assert (failure != null);
 }

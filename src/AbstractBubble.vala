@@ -121,8 +121,10 @@ public class Notifications.AbstractBubble : Gtk.Window {
 
         carousel.notify["position"].connect (update_swipe_progress);
 
-        transparency_settings.changed["use-transparency"].connect (update_transparency);
-        update_transparency ();
+        if (transparency_settings != null) {
+            transparency_settings.changed["use-transparency"].connect (update_transparency);
+            update_transparency ();
+        }
     }
 
     private void update_transparency () requires (transparency_settings != null) {

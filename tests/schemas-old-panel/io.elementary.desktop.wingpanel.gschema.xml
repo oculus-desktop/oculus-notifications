@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <!-- A panel without the transparency setting, which the bubbles treat like no panel at all -->
+  <schema id="io.elementary.desktop.wingpanel" path="/io/elementary/desktop/wingpanel/">
+  </schema>
+</schemalist>

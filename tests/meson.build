@@ -9,6 +9,8 @@ test_schemas = custom_target(
     build_by_default: false,
 )
 
+subdir('schemas-old-panel')
+
 server_test = executable(
     'server-test',
     'ServerTest.vala',
@@ -49,6 +51,16 @@ if dbus_run_session.found()
             'GSETTINGS_SCHEMA_DIR=' + meson.project_build_root() + ':' + meson.current_build_dir(),
         ],
         depends: [server_test, test_schemas, app_schemas],
+        timeout: 60,
+    )
+    # A panel schema that lacks the key the bubbles look for hides any panel that is installed
+    test('server-without-panel', dbus_run_session,
+        args: ['--', server_test, '-p', '/server/text'],
+        env: [
+            'GSETTINGS_BACKEND=memory',
+            'GSETTINGS_SCHEMA_DIR=' + meson.project_build_root() + ':' + meson.current_build_dir() / 'schemas-old-panel',
+        ],
+        depends: [server_test, old_panel_schemas, app_schemas],
         timeout: 60,
     )
 endif
