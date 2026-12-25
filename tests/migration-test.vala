@@ -14,11 +14,12 @@ int main () {
     Notifications.Migration.run (parent, { "org.example.App", "org.example.Other" });
     Notifications.Migration.run (parent, { "org.example.App", "org.example.Other" });
 
-    assert (!current.get_boolean ("bubbles"));
-    assert (!current.get_boolean ("remember"));
-    assert (!current.get_boolean ("sounds"));
-    assert (old.get_user_value ("bubbles") == null && old.get_user_value ("remember") == null);
-    assert (untouched.get_user_value ("bubbles") == null);
+    assert_false (current.get_boolean ("bubbles"));
+    assert_false (current.get_boolean ("remember"));
+    assert_false (current.get_boolean ("sounds"));
+    assert_null (old.get_user_value ("bubbles"));
+    assert_null (old.get_user_value ("remember"));
+    assert_null (untouched.get_user_value ("bubbles"));
     print ("ok\n");
     return 0;
 }

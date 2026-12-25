@@ -6,6 +6,9 @@
 /* The notification server driven over a private session bus, as apps drive it, with its bubbles read back from the
  * widgets. meson runs it under dbus-run-session with settings kept in memory. */
 
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 private const string PATH = "/org/freedesktop/Notifications";
 private const string IFACE = "org.freedesktop.Notifications";
 
@@ -17,7 +20,7 @@ private string[] signals;
 private void wait_for (Condition condition) {
     var deadline = get_monotonic_time () + 10 * TimeSpan.SECOND;
     while (!condition ()) {
-        assert (get_monotonic_time () < deadline);
+        assert_cmpint64 (get_monotonic_time (), CompareOperator.LT, deadline);
         if (!MainContext.default ().iteration (false)) {
             Thread.usleep (1000);
         }
@@ -56,7 +59,7 @@ private HashTable<string, Variant> no_hints () {
 private uint32 notify (string summary, string body = "Body", string[] actions = {},
                        HashTable<string, Variant>? hints = null, uint32 replaces = 0) {
     var reply = call ("Notify", arguments (summary, body, actions, hints ?? no_hints (), replaces));
-    assert (reply != null);
+    assert_nonnull (reply);
     return reply.get_child_value (0).get_uint32 ();
 }
 
@@ -115,49 +118,52 @@ private void close_all () {
 
 private void test_server_information () {
     var capabilities = call ("GetCapabilities", null).get_child_value (0).dup_strv ();
-    assert ("body-markup" in capabilities && "actions" in capabilities);
+    assert_true ("body-markup" in capabilities);
+    assert_true ("actions" in capabilities);
 
     var info = call ("GetServerInformation", null);
-    assert (info.get_child_value (0).get_string () == "com.oculusdesktop.notifications");
-    assert (info.get_child_value (3).get_string () == "1.3");
+    assert_cmpstr (info.get_child_value (0).get_string (), CompareOperator.EQ, "com.oculusdesktop.notifications");
+    assert_cmpstr (info.get_child_value (3).get_string (), CompareOperator.EQ, "1.3");
 }
 
 private void test_bubble_text () {
     close_all ();
     var first = notify ("Fish & <chips>", "a < b & <b>bold</b>");
     var second = notify ("Only a summary", "");
-    assert (second == first + 1);
+    assert_cmpuint (second, CompareOperator.EQ, first + 1);
 
     var window = window_with ("Fish &amp; &lt;chips>");
-    assert (window != null);
-    assert (find_label (window, "a &lt; b &amp; <b>bold</b>") != null);
+    assert_nonnull (window);
+    assert_nonnull (find_label (window, "a &lt; b &amp; <b>bold</b>"));
 
     /* Without a body the app's name heads the bubble */
     var other = window_with ("Only a summary");
-    assert (other != null && find_label (other, "Test App") != null);
+    assert_nonnull (other);
+    assert_nonnull (find_label (other, "Test App"));
 
     notify ("Lines", "one\n  two \n  three");
     var lines = find_label (window_with ("Lines"), "one\ntwothree");
-    assert (lines != null && lines.lines == 1);
+    assert_nonnull (lines);
+    assert_cmpint (lines.lines, CompareOperator.EQ, 1);
 }
 
 private void test_replace_and_close () {
     close_all ();
     var id = notify ("Downloading", "10%");
-    assert (notify ("Downloaded", "100%", {}, null, id) == id);
-    assert (window_with ("Downloaded") != null);
+    assert_cmpuint (notify ("Downloaded", "100%", {}, null, id), CompareOperator.EQ, id);
+    assert_nonnull (window_with ("Downloaded"));
 
     Error? failure;
     call ("CloseNotification", new Variant ("(u)", id), out failure);
-    assert (failure == null);
+    assert_no_error (failure);
     wait_for (() => "NotificationClosed %u 3".printf (id) in signals);
-    assert (window_with ("Downloaded") == null);
+    assert_null (window_with ("Downloaded"));
 
     /* The specification wants an error for an id that names no notification, closed ones included */
     call ("CloseNotification", new Variant ("(u)", id), out failure);
-    assert (failure != null);
+    assert_true (failure != null);
     call ("CloseNotification", new Variant ("(u)", id + 1000), out failure);
-    assert (failure != null);
+    assert_true (failure != null);
 }
 
 private void test_actions () {
@@ -165,8 +171,8 @@ private void test_actions () {
     var id = notify ("Call", "Alice", { "default", "Open", "answer", " Answer ", "mute", "  ", "", "Nothing" });
     var window = window_with ("Call");
     /* The default action is the bubble itself, and an action without a label gets no button */
-    assert (find_button (window, "Open") == null);
-    assert (find_button (window, "Nothing") == null);
+    assert_null (find_button (window, "Open"));
+    assert_null (find_button (window, "Nothing"));
 
     Test.expect_message (null, LogLevelFlags.LEVEL_WARNING, "*sent without a label*");
     notify ("Unlabelled", "x", { "mute", "" });
@@ -174,7 +180,7 @@ private void test_actions () {
 
     find_button (window, "Answer").clicked ();
     wait_for (() => "ActionInvoked %u answer".printf (id) in signals);
-    assert (window_with ("Call") == null);
+    assert_null (window_with ("Call"));
 
     var other = notify ("Mail", "From Bob", { "default", "Open" });
     var bubble = (Gtk.Widget) window_with ("Mail");
@@ -212,11 +218,11 @@ private void test_expiry () {
     notify ("Urgent", "Stays", {}, urgent_hints);
     wait_for (() => window_with ("Remembered") == null);
     /* Remembered ones stay in the notification centre, so nobody is told they closed */
-    assert (!("NotificationClosed %u 1".printf (kept) in signals));
+    assert_false ("NotificationClosed %u 1".printf (kept) in signals);
     /* Urgent ones don't expire at all */
     var urgent = window_with ("Urgent");
-    assert (urgent != null);
-    assert (find_label (urgent, "Urgent").has_css_class (Granite.CssClass.ERROR));
+    assert_nonnull (urgent);
+    assert_true (find_label (urgent, "Urgent").has_css_class (Granite.CssClass.ERROR));
 
     settings.set_boolean ("remember", false);
     var forgotten = notify ("Forgotten");
@@ -229,19 +235,19 @@ private void test_quiet () {
     var settings = Notifications.Application.settings;
     settings.set_boolean ("do-not-disturb", true);
     notify ("Disturbing");
-    assert (window_with ("Disturbing") == null);
+    assert_null (window_with ("Disturbing"));
 
     var urgent = no_hints ();
     urgent["urgency"] = new Variant.byte (2);
     notify ("Fire", "Leave now", {}, urgent);
-    assert (window_with ("Fire") != null);
+    assert_nonnull (window_with ("Fire"));
     settings.set_boolean ("do-not-disturb", false);
 
     var app = new Settings.with_path ("io.elementary.notifications.applications",
         settings.path + "applications/gala-other/");
     app.set_boolean ("bubbles", false);
     notify ("No bubbles for this app");
-    assert (window_with ("No bubbles for this app") == null);
+    assert_null (window_with ("No bubbles for this app"));
     app.reset ("bubbles");
 }
 
@@ -256,8 +262,9 @@ private void test_blocked_power_warning () {
     Error? failure;
     call ("Notify", new Variant ("(susss@as@a{sv}i)", "Power", 0, "", "Suspending soon", "Inactivity",
         new Variant.strv ({}), builder.end (), 0), out failure);
-    assert (failure != null && "Notification Blocked" in failure.message);
-    assert (window_with ("Suspending soon") == null);
+    assert_true (failure != null);
+    assert_true ("Notification Blocked" in failure.message);
+    assert_null (window_with ("Suspending soon"));
 }
 
 private void test_volume_confirmation () {
@@ -273,22 +280,22 @@ private void test_volume_confirmation () {
             confirmation = (Gtk.Window) window;
         }
     }
-    assert (confirmation != null);
+    assert_nonnull (confirmation);
     var progress = find_all<Gtk.ProgressBar> (confirmation)[0];
     var stack = (Gtk.Stack) find_all<Gtk.ProgressBar> (confirmation)[0].parent.get_first_child ();
-    assert (progress.fraction == 0.4);
-    assert (stack.visible_child_name == "symbol");
+    assert_cmpfloat (progress.fraction, CompareOperator.EQ, 0.4);
+    assert_cmpstr (stack.visible_child_name, CompareOperator.EQ, "symbol");
     var symbol = find_all<Notifications.Symbol> (confirmation)[0];
-    assert (symbol.state == "low");
+    assert_cmpstr (symbol.state, CompareOperator.EQ, "low");
 
     /* The same window follows the next change, clamped to what a bar can show */
     hints["value"] = new Variant.int32 (250);
     call ("Notify", arguments ("", "", {}, hints, 0, "audio-volume-muted-symbolic"));
-    assert (progress.fraction == 1.0);
-    assert (symbol.state == Notifications.SymbolState.DISABLED);
+    assert_cmpfloat (progress.fraction, CompareOperator.EQ, 1.0);
+    assert_cmpstr (symbol.state, CompareOperator.EQ, Notifications.SymbolState.DISABLED);
 
     call ("Notify", arguments ("", "", {}, hints, 0, "display-brightness-symbolic"));
-    assert (stack.visible_child_name == "image");
+    assert_cmpstr (stack.visible_child_name, CompareOperator.EQ, "image");
 }
 
 private void test_images () {
@@ -303,7 +310,8 @@ private void test_images () {
     notify ("Raw image", "x", {}, hints);
     var window = window_with ("Raw image");
     var masked = find_all<Notifications.MaskedImage> (window);
-    assert (masked.length == 1 && masked[0].pixbuf.width == 2);
+    assert_cmpint (masked.length, CompareOperator.EQ, 1);
+    assert_cmpint (masked[0].pixbuf.width, CompareOperator.EQ, 2);
 
     string path;
     try {
@@ -322,7 +330,8 @@ private void test_images () {
     hints["image-path"] = path;
     notify ("File image", "x", {}, hints);
     masked = find_all<Notifications.MaskedImage> (window_with ("File image"));
-    assert (masked.length == 1 && masked[0].pixbuf.width == 3);
+    assert_cmpint (masked.length, CompareOperator.EQ, 1);
+    assert_cmpint (masked[0].pixbuf.width, CompareOperator.EQ, 3);
     FileUtils.remove (path);
     DirUtils.remove (Path.get_dirname (path));
 }
