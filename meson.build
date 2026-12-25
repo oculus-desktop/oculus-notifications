@@ -26,6 +26,7 @@ executable(
     'src/Confirmation.vala',
     'src/DBus.vala',
     'src/FdoActionGroup.vala',
+    'src/Migration.vala',
     'src/Notification.vala',
     'src/Widgets/MaskedImage.vala',
     'src/Widgets/Symbol.vala',
@@ -45,7 +46,24 @@ executable(
     install : true
 )
 
+migration_test = executable(
+    'migration-test',
+    'tests/migration-test.vala',
+    'src/Migration.vala',
+    dependencies: [dependency('gio-2.0')],
+    install: false
+)
 subdir('data')
+
+# The schema compiled where the test can find it (data/ is only installed)
+custom_target(
+    'test-schemas',
+    input: 'data/notifications.gschema.xml',
+    output: 'gschemas.compiled',
+    command: [find_program('glib-compile-schemas'), '--targetdir=@OUTDIR@', meson.current_source_dir() / 'data'],
+    build_by_default: true,
+)
+test('migration', migration_test, env: ['GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir()])
 subdir('demo')
 subdir('po')
 

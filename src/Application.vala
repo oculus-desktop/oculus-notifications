@@ -42,6 +42,9 @@ public class Notifications.Application : Gtk.Application {
     protected override void startup () {
         base.startup ();
 
+        // Before the first notification is handled
+        Migration.run (settings.path, Migration.app_ids ());
+
         Granite.init ();
 
         unowned var context = CanberraGtk4.context_get ();
