@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The one key of the panel's schema that the bubbles read, for tests on a computer without the panel -->
+<schemalist>
+  <schema id="io.elementary.desktop.wingpanel" path="/io/elementary/desktop/wingpanel/">
+    <key name="use-transparency" type="b">
+      <default>true</default>
+      <summary>Use transparency</summary>
+    </key>
+  </schema>
+</schemalist>

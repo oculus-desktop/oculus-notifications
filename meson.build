@@ -26,6 +26,7 @@ executable(
     'src/Confirmation.vala',
     'src/DBus.vala',
     'src/FdoActionGroup.vala',
+    'src/Main.vala',
     'src/Migration.vala',
     'src/Notification.vala',
     'src/Widgets/MaskedImage.vala',
@@ -56,7 +57,7 @@ migration_test = executable(
 subdir('data')
 
 # The schema compiled where the test can find it (data/ is only installed)
-custom_target(
+app_schemas = custom_target(
     'test-schemas',
     input: 'data/notifications.gschema.xml',
     output: 'gschemas.compiled',
@@ -64,6 +65,7 @@ custom_target(
     build_by_default: true,
 )
 test('migration', migration_test, env: ['GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.current_build_dir()])
+subdir('tests')
 subdir('demo')
 subdir('po')
 

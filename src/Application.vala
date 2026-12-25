@@ -82,9 +82,4 @@ public class Notifications.Application : Gtk.Application {
 
         CanberraGtk4.context_get ().play_full (0, props);
     }
-
-    public static int main (string[] args) {
-        var app = new Application ();
-        return app.run (args);
-    }
 }

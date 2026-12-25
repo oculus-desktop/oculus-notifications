@@ -1,0 +1,369 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Oculus Desktop
+ */
+
+/* The notification server driven over a private session bus, as apps drive it, with its bubbles read back from the
+ * widgets. meson runs it under dbus-run-session with settings kept in memory. */
+
+private const string PATH = "/org/freedesktop/Notifications";
+private const string IFACE = "org.freedesktop.Notifications";
+
+private delegate bool Condition ();
+
+private DBusConnection bus;
+private string[] signals;
+
+private void wait_for (Condition condition) {
+    var deadline = get_monotonic_time () + 10 * TimeSpan.SECOND;
+    while (!condition ()) {
+        assert (get_monotonic_time () < deadline);
+        if (!MainContext.default ().iteration (false)) {
+            Thread.usleep (1000);
+        }
+    }
+}
+
+private Variant? call (string method, Variant? args, out Error? failure = null) {
+    Variant? reply = null;
+    Error? error = null;
+    var done = false;
+    bus.call.begin (bus.unique_name, PATH, IFACE, method, args, null, DBusCallFlags.NONE, -1, null, (obj, res) => {
+        try {
+            reply = bus.call.end (res);
+        } catch (Error e) {
+            error = e;
+        }
+        done = true;
+    });
+    wait_for (() => done);
+    failure = error;
+    return reply;
+}
+
+private Variant arguments (string summary, string body, string[] actions, HashTable<string, Variant> hints,
+                           uint32 replaces = 0, string app_icon = "") {
+    var builder = new VariantBuilder (new VariantType ("a{sv}"));
+    hints.foreach ((key, value) => builder.add ("{sv}", key, value));
+    return new Variant ("(susss@as@a{sv}i)", "Test App", replaces, app_icon, summary, body,
+        new Variant.strv (actions), builder.end (), -1);
+}
+
+private HashTable<string, Variant> no_hints () {
+    return new HashTable<string, Variant> (str_hash, str_equal);
+}
+
+private uint32 notify (string summary, string body = "Body", string[] actions = {},
+                       HashTable<string, Variant>? hints = null, uint32 replaces = 0) {
+    var reply = call ("Notify", arguments (summary, body, actions, hints ?? no_hints (), replaces));
+    assert (reply != null);
+    return reply.get_child_value (0).get_uint32 ();
+}
+
+private T[] find_all<T> (Gtk.Widget widget) {
+    T[] found = {};
+    if (widget.get_type ().is_a (typeof (T))) {
+        found += (T) widget;
+    }
+
+    for (var child = widget.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        foreach (var match in find_all<T> (child)) {
+            found += match;
+        }
+    }
+
+    return found;
+}
+
+private Gtk.Label? find_label (Gtk.Widget widget, string text) {
+    foreach (unowned var label in find_all<Gtk.Label> (widget)) {
+        if (label.label == text) {
+            return label;
+        }
+    }
+
+    return null;
+}
+
+private Gtk.Button? find_button (Gtk.Widget widget, string text) {
+    foreach (unowned var button in find_all<Gtk.Button> (widget)) {
+        if (button.label == text) {
+            return button;
+        }
+    }
+
+    return null;
+}
+
+/* The visible window showing this text */
+private Gtk.Window? window_with (string text) {
+    foreach (unowned var window in Gtk.Window.list_toplevels ()) {
+        if (window.visible && find_label ((Gtk.Widget) window, text) != null) {
+            return (Gtk.Window) window;
+        }
+    }
+
+    return null;
+}
+
+private void close_all () {
+    foreach (var window in Gtk.Window.list_toplevels ()) {
+        ((Gtk.Window) window).close ();
+    }
+    signals = {};
+}
+
+private void test_server_information () {
+    var capabilities = call ("GetCapabilities", null).get_child_value (0).dup_strv ();
+    assert ("body-markup" in capabilities && "actions" in capabilities);
+
+    var info = call ("GetServerInformation", null);
+    assert (info.get_child_value (0).get_string () == "com.oculusdesktop.notifications");
+    assert (info.get_child_value (3).get_string () == "1.3");
+}
+
+private void test_bubble_text () {
+    close_all ();
+    var first = notify ("Fish & <chips>", "a < b & <b>bold</b>");
+    var second = notify ("Only a summary", "");
+    assert (second == first + 1);
+
+    var window = window_with ("Fish &amp; &lt;chips>");
+    assert (window != null);
+    assert (find_label (window, "a &lt; b &amp; <b>bold</b>") != null);
+
+    /* Without a body the app's name heads the bubble */
+    var other = window_with ("Only a summary");
+    assert (other != null && find_label (other, "Test App") != null);
+
+    notify ("Lines", "one\n  two \n  three");
+    var lines = find_label (window_with ("Lines"), "one\ntwothree");
+    assert (lines != null && lines.lines == 1);
+}
+
+private void test_replace_and_close () {
+    close_all ();
+    var id = notify ("Downloading", "10%");
+    assert (notify ("Downloaded", "100%", {}, null, id) == id);
+    assert (window_with ("Downloaded") != null);
+
+    Error? failure;
+    call ("CloseNotification", new Variant ("(u)", id), out failure);
+    assert (failure == null);
+    wait_for (() => "NotificationClosed %u 3".printf (id) in signals);
+    assert (window_with ("Downloaded") == null);
+
+    /* The specification wants an error for an id that names no notification. (Closing the same one twice should fail
+     * too, but does not at present: the bubble's close handler puts the id back.) */
+    call ("CloseNotification", new Variant ("(u)", id + 1000), out failure);
+    assert (failure != null);
+}
+
+private void test_actions () {
+    close_all ();
+    var id = notify ("Call", "Alice", { "default", "Open", "answer", " Answer ", "mute", "  ", "", "Nothing" });
+    var window = window_with ("Call");
+    /* The default action is the bubble itself, and an action without a label gets no button */
+    assert (find_button (window, "Open") == null);
+    assert (find_button (window, "Nothing") == null);
+
+    Test.expect_message (null, LogLevelFlags.LEVEL_WARNING, "*sent without a label*");
+    notify ("Unlabelled", "x", { "mute", "" });
+    Test.assert_expected_messages ();
+
+    find_button (window, "Answer").clicked ();
+    wait_for (() => "ActionInvoked %u answer".printf (id) in signals);
+    assert (window_with ("Call") == null);
+
+    var other = notify ("Mail", "From Bob", { "default", "Open" });
+    var bubble = (Gtk.Widget) window_with ("Mail");
+    var controllers = bubble.observe_controllers ();
+    for (uint i = 0; i < controllers.get_n_items (); i++) {
+        var click = controllers.get_item (i) as Gtk.GestureClick;
+        if (click != null && click.propagation_phase == BUBBLE) {
+            click.released (1, 0, 0);
+        }
+    }
+    wait_for (() => "ActionInvoked %u default".printf (other) in signals);
+}
+
+private void test_dismiss_button () {
+    close_all ();
+    var id = notify ("Dismiss me");
+    var window = window_with ("Dismiss me");
+    foreach (unowned var button in find_all<Gtk.Button> (window)) {
+        if (button.icon_name == "window-close-symbolic") {
+            button.clicked ();
+        }
+    }
+    wait_for (() => "NotificationClosed %u 2".printf (id) in signals);
+}
+
+private void test_expiry () {
+    close_all ();
+    var settings = new Settings.with_path ("io.elementary.notifications.applications",
+        Notifications.Application.settings.path + "applications/gala-other/");
+
+    settings.set_boolean ("remember", true);
+    var kept = notify ("Remembered");
+    var urgent_hints = no_hints ();
+    urgent_hints["urgency"] = new Variant.byte (2);
+    notify ("Urgent", "Stays", {}, urgent_hints);
+    wait_for (() => window_with ("Remembered") == null);
+    /* Remembered ones stay in the notification centre, so nobody is told they closed */
+    assert (!("NotificationClosed %u 1".printf (kept) in signals));
+    /* Urgent ones don't expire at all */
+    var urgent = window_with ("Urgent");
+    assert (urgent != null);
+    assert (find_label (urgent, "Urgent").has_css_class (Granite.CssClass.ERROR));
+
+    settings.set_boolean ("remember", false);
+    var forgotten = notify ("Forgotten");
+    wait_for (() => "NotificationClosed %u 1".printf (forgotten) in signals);
+    settings.reset ("remember");
+}
+
+private void test_quiet () {
+    close_all ();
+    var settings = Notifications.Application.settings;
+    settings.set_boolean ("do-not-disturb", true);
+    notify ("Disturbing");
+    assert (window_with ("Disturbing") == null);
+
+    var urgent = no_hints ();
+    urgent["urgency"] = new Variant.byte (2);
+    notify ("Fire", "Leave now", {}, urgent);
+    assert (window_with ("Fire") != null);
+    settings.set_boolean ("do-not-disturb", false);
+
+    var app = new Settings.with_path ("io.elementary.notifications.applications",
+        settings.path + "applications/gala-other/");
+    app.set_boolean ("bubbles", false);
+    notify ("No bubbles for this app");
+    assert (window_with ("No bubbles for this app") == null);
+    app.reset ("bubbles");
+}
+
+private void test_blocked_power_warning () {
+    close_all ();
+    var hints = no_hints ();
+    hints["desktop-entry"] = "gnome-power-panel";
+    hints["urgency"] = new Variant.byte (2);
+    var builder = new VariantBuilder (new VariantType ("a{sv}"));
+    hints.foreach ((key, value) => builder.add ("{sv}", key, value));
+
+    Error? failure;
+    call ("Notify", new Variant ("(susss@as@a{sv}i)", "Power", 0, "", "Suspending soon", "Inactivity",
+        new Variant.strv ({}), builder.end (), 0), out failure);
+    assert (failure != null && "Notification Blocked" in failure.message);
+    assert (window_with ("Suspending soon") == null);
+}
+
+private void test_volume_confirmation () {
+    close_all ();
+    var hints = no_hints ();
+    hints["x-canonical-private-synchronous"] = "indicator-sound";
+    hints["value"] = new Variant.int32 (40);
+    call ("Notify", arguments ("", "", {}, hints, 0, "audio-volume-low-symbolic"));
+
+    Gtk.Window? confirmation = null;
+    foreach (unowned var window in Gtk.Window.list_toplevels ()) {
+        if (window.visible && ((Gtk.Widget) window).has_css_class ("confirmation")) {
+            confirmation = (Gtk.Window) window;
+        }
+    }
+    assert (confirmation != null);
+    var progress = find_all<Gtk.ProgressBar> (confirmation)[0];
+    var stack = (Gtk.Stack) find_all<Gtk.ProgressBar> (confirmation)[0].parent.get_first_child ();
+    assert (progress.fraction == 0.4);
+    assert (stack.visible_child_name == "symbol");
+    var symbol = find_all<Notifications.Symbol> (confirmation)[0];
+    assert (symbol.state == "low");
+
+    /* The same window follows the next change, clamped to what a bar can show */
+    hints["value"] = new Variant.int32 (250);
+    call ("Notify", arguments ("", "", {}, hints, 0, "audio-volume-muted-symbolic"));
+    assert (progress.fraction == 1.0);
+    assert (symbol.state == Notifications.SymbolState.DISABLED);
+
+    call ("Notify", arguments ("", "", {}, hints, 0, "display-brightness-symbolic"));
+    assert (stack.visible_child_name == "image");
+}
+
+private void test_images () {
+    close_all ();
+    var pixels = new VariantBuilder (new VariantType ("ay"));
+    for (int i = 0; i < 2 * 2 * 4; i++) {
+        pixels.add ("y", (uchar) 128);
+    }
+    var data = new Variant ("(iiibii@ay)", 2, 2, 8, true, 8, 4, pixels.end ());
+    var hints = no_hints ();
+    hints["image-data"] = data;
+    notify ("Raw image", "x", {}, hints);
+    var window = window_with ("Raw image");
+    var masked = find_all<Notifications.MaskedImage> (window);
+    assert (masked.length == 1 && masked[0].pixbuf.width == 2);
+
+    string path;
+    try {
+        path = Path.build_filename (DirUtils.make_tmp ("notification-XXXXXX"), "image.png");
+    } catch (Error e) {
+        error (e.message);
+    }
+    try {
+        var pixbuf = new Gdk.Pixbuf (RGB, false, 8, 3, 3);
+        pixbuf.fill (0);
+        pixbuf.save (path, "png");
+    } catch (Error e) {
+        error (e.message);
+    }
+    hints = no_hints ();
+    hints["image-path"] = path;
+    notify ("File image", "x", {}, hints);
+    masked = find_all<Notifications.MaskedImage> (window_with ("File image"));
+    assert (masked.length == 1 && masked[0].pixbuf.width == 3);
+    FileUtils.remove (path);
+    DirUtils.remove (Path.get_dirname (path));
+}
+
+int main (string[] args) {
+    Test.init (ref args);
+    Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
+    if (!Gtk.init_check ()) {
+        return 77;
+    }
+    Granite.init ();
+    /* The server reads the application's settings, which are set up with its class */
+    typeof (Notifications.Application).class_ref ();
+
+    try {
+        bus = Bus.get_sync (BusType.SESSION);
+        new Notifications.Server (bus).ref ();
+    } catch (Error e) {
+        error (e.message);
+    }
+    bus.exit_on_close = false;
+
+    signals = {};
+    bus.signal_subscribe (null, IFACE, null, PATH, null, DBusSignalFlags.NONE, (c, sender, path, iface, name, values) => {
+        if (name == "NotificationClosed") {
+            signals += "%s %u %u".printf (name, values.get_child_value (0).get_uint32 (),
+                values.get_child_value (1).get_uint32 ());
+        } else if (name == "ActionInvoked") {
+            signals += "%s %u %s".printf (name, values.get_child_value (0).get_uint32 (),
+                values.get_child_value (1).get_string ());
+        }
+    });
+
+    Test.add_func ("/server/information", test_server_information);
+    Test.add_func ("/server/text", test_bubble_text);
+    Test.add_func ("/server/replace-and-close", test_replace_and_close);
+    Test.add_func ("/server/actions", test_actions);
+    Test.add_func ("/server/dismiss", test_dismiss_button);
+    Test.add_func ("/server/expiry", test_expiry);
+    Test.add_func ("/server/quiet", test_quiet);
+    Test.add_func ("/server/blocked", test_blocked_power_warning);
+    Test.add_func ("/server/confirmation", test_volume_confirmation);
+    Test.add_func ("/server/images", test_images);
+    return Test.run ();
+}
