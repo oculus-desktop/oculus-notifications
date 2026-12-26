@@ -32,7 +32,8 @@ button.osd {
 }
 
 .notification .draw-area {
-    background: alpha(@base_color, 0.8);
+    /* The theme's: stained glass under Stained Glass, and `@base_color` otherwise (see Application.vala) */
+    background: alpha(@bubble_bg_color, 0.8);
     border-radius: 9px;
     box-shadow:
         inset 0 -1px 0 0 color-mix(in srgb, @highlight_color 40%, transparent),

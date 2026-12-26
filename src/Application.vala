@@ -47,6 +47,13 @@ public class Notifications.Application : Gtk.Application {
 
         Granite.init ();
 
+        // Only the Stained Glass themes define this colour; under any other theme the surfaces are as before
+        var glass_fallback = new Gtk.CssProvider ();
+        glass_fallback.load_from_string ("@define-color bubble_bg_color @base_color;");
+        Gtk.StyleContext.add_provider_for_display (
+            Gdk.Display.get_default (), glass_fallback, Gtk.STYLE_PROVIDER_PRIORITY_FALLBACK
+        );
+
         unowned var context = CanberraGtk4.context_get ();
         context.change_props (
             Canberra.PROP_APPLICATION_NAME, "Notifications",
