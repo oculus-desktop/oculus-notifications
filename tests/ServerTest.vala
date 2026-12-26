@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Oculus Desktop
  */
 
-/* The notification server driven over a private session bus, as apps drive it, with its bubbles read back from the
- * widgets. meson runs it under dbus-run-session with settings kept in memory. */
+/* The notification server driven over a GTestDBus bus of the test's own, as apps drive it, with its bubbles read back
+ * from the widgets. meson runs it with settings kept in memory. */
 
 [CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
 extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
@@ -14,7 +14,8 @@ private const string IFACE = "org.freedesktop.Notifications";
 
 private delegate bool Condition ();
 
-private DBusConnection bus;
+private TestDBus test_bus;
+private DBusConnection? bus;
 private string[] signals;
 
 private void wait_for (Condition condition) {
@@ -109,11 +110,52 @@ private Gtk.Window? window_with (string text) {
     return null;
 }
 
-private void close_all () {
+/* Each case has a connection and a server of its own, so no bubble, id or signal is left from the one before */
+private void server_up (void* fixture) {
+    signals = {};
+    try {
+        bus = new DBusConnection.for_address_sync (test_bus.get_bus_address (),
+            DBusConnectionFlags.AUTHENTICATION_CLIENT | DBusConnectionFlags.MESSAGE_BUS_CONNECTION);
+        bus.exit_on_close = false;
+        new Notifications.Server (bus).ref ();
+    } catch (Error e) {
+        error (e.message);
+    }
+
+    bus.signal_subscribe (null, IFACE, null, PATH, null, DBusSignalFlags.NONE, (c, sender, path, iface, name, values) => {
+        if (name == "NotificationClosed") {
+            signals += "%s %u %u".printf (name, values.get_child_value (0).get_uint32 (),
+                values.get_child_value (1).get_uint32 ());
+        } else if (name == "ActionInvoked") {
+            signals += "%s %u %s".printf (name, values.get_child_value (0).get_uint32 (),
+                values.get_child_value (1).get_string ());
+        }
+    });
+}
+
+private void server_down (void* fixture) {
+    /* GLib also calls this for a case that a filtered run leaves out, which was never set up */
+    if (bus == null) {
+        return;
+    }
+
     foreach (var window in Gtk.Window.list_toplevels ()) {
         ((Gtk.Window) window).close ();
     }
-    signals = {};
+
+    var settings = Notifications.Application.settings;
+    settings.reset ("do-not-disturb");
+    var app = new Settings.with_path ("io.elementary.notifications.applications",
+        settings.path + "applications/gala-other/");
+    app.reset ("remember");
+    app.reset ("bubbles");
+
+    try {
+        bus.close_sync ();
+    } catch (Error e) {
+        error (e.message);
+    }
+    bus = null;
 }
 
 private void test_server_information () {
@@ -127,7 +169,6 @@ private void test_server_information () {
 }
 
 private void test_bubble_text () {
-    close_all ();
     var first = notify ("Fish & <chips>", "a < b & <b>bold</b>");
     var second = notify ("Only a summary", "");
     assert_cmpuint (second, CompareOperator.EQ, first + 1);
@@ -148,7 +189,6 @@ private void test_bubble_text () {
 }
 
 private void test_replace_and_close () {
-    close_all ();
     var id = notify ("Downloading", "10%");
     assert_cmpuint (notify ("Downloaded", "100%", {}, null, id), CompareOperator.EQ, id);
     assert_nonnull (window_with ("Downloaded"));
@@ -167,7 +207,6 @@ private void test_replace_and_close () {
 }
 
 private void test_actions () {
-    close_all ();
     var id = notify ("Call", "Alice", { "default", "Open", "answer", " Answer ", "mute", "  ", "", "Nothing" });
     var window = window_with ("Call");
     /* The default action is the bubble itself, and an action without a label gets no button */
@@ -195,7 +234,6 @@ private void test_actions () {
 }
 
 private void test_dismiss_button () {
-    close_all ();
     var id = notify ("Dismiss me");
     var window = window_with ("Dismiss me");
     foreach (unowned var button in find_all<Gtk.Button> (window)) {
@@ -207,7 +245,6 @@ private void test_dismiss_button () {
 }
 
 private void test_expiry () {
-    close_all ();
     var settings = new Settings.with_path ("io.elementary.notifications.applications",
         Notifications.Application.settings.path + "applications/gala-other/");
 
@@ -227,11 +264,9 @@ private void test_expiry () {
     settings.set_boolean ("remember", false);
     var forgotten = notify ("Forgotten");
     wait_for (() => "NotificationClosed %u 1".printf (forgotten) in signals);
-    settings.reset ("remember");
 }
 
 private void test_quiet () {
-    close_all ();
     var settings = Notifications.Application.settings;
     settings.set_boolean ("do-not-disturb", true);
     notify ("Disturbing");
@@ -248,11 +283,9 @@ private void test_quiet () {
     app.set_boolean ("bubbles", false);
     notify ("No bubbles for this app");
     assert_null (window_with ("No bubbles for this app"));
-    app.reset ("bubbles");
 }
 
 private void test_blocked_power_warning () {
-    close_all ();
     var hints = no_hints ();
     hints["desktop-entry"] = "gnome-power-panel";
     hints["urgency"] = new Variant.byte (2);
@@ -268,7 +301,6 @@ private void test_blocked_power_warning () {
 }
 
 private void test_volume_confirmation () {
-    close_all ();
     var hints = no_hints ();
     hints["x-canonical-private-synchronous"] = "indicator-sound";
     hints["value"] = new Variant.int32 (40);
@@ -299,7 +331,6 @@ private void test_volume_confirmation () {
 }
 
 private void test_images () {
-    close_all ();
     var pixels = new VariantBuilder (new VariantType ("ay"));
     for (int i = 0; i < 2 * 2 * 4; i++) {
         pixels.add ("y", (uchar) 128);
@@ -339,41 +370,59 @@ private void test_images () {
 int main (string[] args) {
     Test.init (ref args);
     Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
+
+    /* Up before GTK: starting it forks, and it hides the display */
+    var display = Environment.get_variable ("DISPLAY");
+    var wayland = Environment.get_variable ("WAYLAND_DISPLAY");
+    var runtime_dir = Environment.get_variable ("XDG_RUNTIME_DIR");
+    test_bus = new TestDBus (TestDBusFlags.NONE);
+    test_bus.add_service_dir ("/usr/share/dbus-1/services"); // as any session bus has, for the portal Granite asks
+    test_bus.up ();
+    if (display != null) {
+        Environment.set_variable ("DISPLAY", display, true);
+    }
+    if (wayland != null) {
+        Environment.set_variable ("WAYLAND_DISPLAY", wayland, true);
+    }
+    if (runtime_dir != null) {
+        Environment.set_variable ("XDG_RUNTIME_DIR", runtime_dir, true);
+    }
+    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", test_bus.get_bus_address (), true);
+    // Stopping the bus at the end closes GLib's shared connections to it, which must not end the program. Held, as a
+    // connection made anew would be willing to again
+    DBusConnection shared_session;
+    DBusConnection shared_system;
+    try {
+        shared_session = Bus.get_sync (BusType.SESSION);
+        shared_session.exit_on_close = false;
+        shared_system = Bus.get_sync (BusType.SYSTEM);
+        shared_system.exit_on_close = false;
+    } catch (IOError e) {
+        error ("%s", e.message);
+    }
+
     if (!Gtk.init_check ()) {
+        test_bus.stop ();
         return 77;
     }
     Granite.init ();
     /* The server reads the application's settings, which are set up with its class */
     typeof (Notifications.Application).class_ref ();
 
-    try {
-        bus = Bus.get_sync (BusType.SESSION);
-        new Notifications.Server (bus).ref ();
-    } catch (Error e) {
-        error (e.message);
-    }
-    bus.exit_on_close = false;
-
-    signals = {};
-    bus.signal_subscribe (null, IFACE, null, PATH, null, DBusSignalFlags.NONE, (c, sender, path, iface, name, values) => {
-        if (name == "NotificationClosed") {
-            signals += "%s %u %u".printf (name, values.get_child_value (0).get_uint32 (),
-                values.get_child_value (1).get_uint32 ());
-        } else if (name == "ActionInvoked") {
-            signals += "%s %u %s".printf (name, values.get_child_value (0).get_uint32 (),
-                values.get_child_value (1).get_string ());
-        }
-    });
-
-    Test.add_func ("/server/information", test_server_information);
-    Test.add_func ("/server/text", test_bubble_text);
-    Test.add_func ("/server/replace-and-close", test_replace_and_close);
-    Test.add_func ("/server/actions", test_actions);
-    Test.add_func ("/server/dismiss", test_dismiss_button);
-    Test.add_func ("/server/expiry", test_expiry);
-    Test.add_func ("/server/quiet", test_quiet);
-    Test.add_func ("/server/blocked", test_blocked_power_warning);
-    Test.add_func ("/server/confirmation", test_volume_confirmation);
-    Test.add_func ("/server/images", test_images);
-    return Test.run ();
+    var suite = new TestSuite ("server");
+    suite.add (new TestCase ("information", server_up, (fixture) => test_server_information (), server_down));
+    suite.add (new TestCase ("text", server_up, (fixture) => test_bubble_text (), server_down));
+    suite.add (new TestCase ("replace-and-close", server_up, (fixture) => test_replace_and_close (), server_down));
+    suite.add (new TestCase ("actions", server_up, (fixture) => test_actions (), server_down));
+    suite.add (new TestCase ("dismiss", server_up, (fixture) => test_dismiss_button (), server_down));
+    suite.add (new TestCase ("expiry", server_up, (fixture) => test_expiry (), server_down));
+    suite.add (new TestCase ("quiet", server_up, (fixture) => test_quiet (), server_down));
+    suite.add (new TestCase ("blocked", server_up, (fixture) => test_blocked_power_warning (), server_down));
+    suite.add (new TestCase ("confirmation", server_up, (fixture) => test_volume_confirmation (), server_down));
+    suite.add (new TestCase ("images", server_up, (fixture) => test_images (), server_down));
+    TestSuite.get_root ().add_suite ((owned) suite);
+    var result = Test.run ();
+    /* Not down (): GTK keeps a connection to the bus for as long as the program runs */
+    test_bus.stop ();
+    return result;
 }

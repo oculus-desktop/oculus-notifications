@@ -41,26 +41,25 @@ server_test = executable(
     build_by_default: false,
 )
 
-# The test is the notification server on the bus, so it only runs on a bus of its own
-dbus_run_session = find_program('dbus-run-session', required: false)
-if dbus_run_session.found()
-    test('server', dbus_run_session,
-        args: ['--', server_test],
+# The test is the notification server on the bus, and starts a bus of its own for that
+dbus_daemon = find_program('dbus-daemon', required: false)
+if dbus_daemon.found()
+    test('server', server_test,
         env: [
             'GSETTINGS_BACKEND=memory',
             'GSETTINGS_SCHEMA_DIR=' + meson.project_build_root() + ':' + meson.current_build_dir(),
         ],
-        depends: [server_test, test_schemas, app_schemas],
+        depends: [test_schemas, app_schemas],
         timeout: 60,
     )
     # A panel schema that lacks the key the bubbles look for hides any panel that is installed
-    test('server-without-panel', dbus_run_session,
-        args: ['--', server_test, '-p', '/server/text'],
+    test('server-without-panel', server_test,
+        args: ['-p', '/server/text'],
         env: [
             'GSETTINGS_BACKEND=memory',
             'GSETTINGS_SCHEMA_DIR=' + meson.project_build_root() + ':' + meson.current_build_dir() / 'schemas-old-panel',
         ],
-        depends: [server_test, old_panel_schemas, app_schemas],
+        depends: [old_panel_schemas, app_schemas],
         timeout: 60,
     )
 endif
