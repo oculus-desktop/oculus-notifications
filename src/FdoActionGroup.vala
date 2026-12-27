@@ -45,7 +45,7 @@ public sealed class Notifications.Fdo.ActionGroup : Object, GLib.ActionGroup {
 
     public void remove_actions (uint32 id) {
         var iter = actions.iterator ();
-        var prefix = id.to_string ();
+        var prefix = "%u.".printf (id); // with the dot, so 1 does not take 10's
 
         while (iter.next ()) {
             var action = iter.get ().to_string ();

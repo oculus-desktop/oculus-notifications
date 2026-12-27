@@ -233,6 +233,44 @@ private void test_actions () {
     wait_for (() => "ActionInvoked %u default".printf (other) in signals);
 }
 
+/* The actions the server exports, as an application asks for them */
+private string[] exported_actions () {
+    Variant? reply = null;
+    var done = false;
+    bus.call.begin (bus.unique_name, PATH, "org.gtk.Actions", "List", null, null, DBusCallFlags.NONE, -1, null,
+        (obj, res) => {
+            try {
+                reply = bus.call.end (res);
+            } catch (Error e) {
+                assert_no_error (e);
+            }
+            done = true;
+        });
+    wait_for (() => done);
+    return reply.get_child_value (0).dup_strv ();
+}
+
+/* Closing 1 takes only its own actions, not those of 10, 11 and so on */
+private void test_close_keeps_other_actions () {
+    uint32[] ids = {};
+    for (var i = 0; i < 11; i++) {
+        ids += notify ("Call %d".printf (i), "Ringing", { "answer", "Answer" });
+    }
+    assert_cmpuint (ids[0], CompareOperator.EQ, 1);
+    assert_cmpuint (ids[9], CompareOperator.EQ, 10);
+
+    Error? failure;
+    call ("CloseNotification", new Variant ("(u)", ids[0]), out failure);
+    assert_no_error (failure);
+
+    var actions = exported_actions ();
+    assert_false ("1.answer" in actions);
+    assert_true ("10.answer" in actions);
+    assert_true ("11.answer" in actions);
+    assert_true ("2.answer" in actions);
+    assert_true ("close" in actions);
+}
+
 private void test_dismiss_button () {
     var id = notify ("Dismiss me");
     var window = window_with ("Dismiss me");
@@ -414,6 +452,8 @@ int main (string[] args) {
     suite.add (new TestCase ("text", server_up, (fixture) => test_bubble_text (), server_down));
     suite.add (new TestCase ("replace-and-close", server_up, (fixture) => test_replace_and_close (), server_down));
     suite.add (new TestCase ("actions", server_up, (fixture) => test_actions (), server_down));
+    suite.add (new TestCase ("close-keeps-other-actions", server_up,
+        (fixture) => test_close_keeps_other_actions (), server_down));
     suite.add (new TestCase ("dismiss", server_up, (fixture) => test_dismiss_button (), server_down));
     suite.add (new TestCase ("expiry", server_up, (fixture) => test_expiry (), server_down));
     suite.add (new TestCase ("quiet", server_up, (fixture) => test_quiet (), server_down));
