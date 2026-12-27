@@ -183,7 +183,7 @@ private void test_bubble_text () {
     assert_nonnull (find_label (other, "Test App"));
 
     notify ("Lines", "one\n  two \n  three");
-    var lines = find_label (window_with ("Lines"), "one\ntwothree");
+    var lines = find_label (window_with ("Lines"), "one\ntwo three");
     assert_nonnull (lines);
     assert_cmpint (lines.lines, CompareOperator.EQ, 1);
 }
