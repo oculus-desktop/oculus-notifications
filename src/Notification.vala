@@ -5,6 +5,8 @@
 
 public class Notifications.Notification : Object {
     private const string OTHER_APP_ID = "gala-other";
+    // The bubble shows the image at 40 pixels, up to 3 times that on a dense screen
+    private const int MAX_IMAGE_SIZE = 120;
 
     public string app_name { get; construct; }
     public string app_icon { get; construct; }
@@ -79,8 +81,8 @@ public class Notifications.Notification : Object {
                 badge_icon = new ThemedIcon (image_path);
             } else if (image_path.has_prefix ("/") || image_path.has_prefix ("file://")) {
                 try {
-                    var pixbuf = new Gdk.Pixbuf.from_file (image_path);
-                    image = new Notifications.MaskedImage (pixbuf);
+                    var path = image_path.has_prefix ("/") ? image_path : File.new_for_uri (image_path).get_path ();
+                    image = new Notifications.MaskedImage (load_image (path));
                 } catch (Error e) {
                     critical ("Unable to mask image: %s", e.message);
                 }
@@ -91,7 +93,7 @@ public class Notifications.Notification : Object {
         if ((variant = hints.lookup ("image-data")) != null || (variant = hints.lookup ("image_data")) != null || (variant = hints.lookup ("icon_data")) != null) {
             var pixbuf = image_data_variant_to_pixbuf (variant);
             if (pixbuf != null) {
-                image = new Notifications.MaskedImage (pixbuf);
+                image = new Notifications.MaskedImage (shrink (pixbuf));
             }
         }
 
@@ -108,6 +110,30 @@ public class Notifications.Notification : Object {
             body = fix_markup (body);
             summary = fix_markup (summary);
         }
+    }
+
+    // Decoded no larger than shown: senders attach whole photographs, and the shell waits while they are read
+    private static Gdk.Pixbuf load_image (string path) throws Error {
+        int width, height;
+        if (Gdk.Pixbuf.get_file_info (path, out width, out height) != null
+            && int.max (width, height) > MAX_IMAGE_SIZE) {
+            return new Gdk.Pixbuf.from_file_at_scale (path, MAX_IMAGE_SIZE, MAX_IMAGE_SIZE, true);
+        }
+
+        return new Gdk.Pixbuf.from_file (path);
+    }
+
+    private static Gdk.Pixbuf shrink (Gdk.Pixbuf pixbuf) {
+        var largest = int.max (pixbuf.width, pixbuf.height);
+        if (largest <= MAX_IMAGE_SIZE) {
+            return pixbuf;
+        }
+
+        return pixbuf.scale_simple (
+            int.max (1, pixbuf.width * MAX_IMAGE_SIZE / largest),
+            int.max (1, pixbuf.height * MAX_IMAGE_SIZE / largest),
+            Gdk.InterpType.BILINEAR
+        );
     }
 
     private GLib.Icon find_icon () {

@@ -19,19 +19,19 @@ public class Notifications.Bubble : AbstractBubble {
                 timeout = 4000;
             }
 
+            // Only what is on show stays, to slide away: a progress notification is replaced hundreds of times
+            var shown = content_area.visible_child;
+            var child = content_area.get_first_child ();
+            while (child != null) {
+                var next = child.get_next_sibling ();
+                if (child != shown) {
+                    content_area.remove (child);
+                }
+                child = next;
+            }
+
             content_area.add_child (contents);
             content_area.visible_child = contents;
-
-            map.connect (() => {
-                ((Gtk.Window) get_root ()).announce (
-                    /// TRANSLATORS: first argument is an app name, the second and third arguments are notification summary and body
-                    _("Notification from %s: %s %s").printf (
-                        notification.app_name,
-                        notification.summary,
-                        notification.body
-                    ), HIGH
-                );
-            });
         }
     }
 
@@ -49,6 +49,19 @@ public class Notifications.Bubble : AbstractBubble {
         click_gesture.released.connect (released);
 
         ((Gtk.Widget) this).add_controller (click_gesture);
+
+        map.connect (announce_notification);
+    }
+
+    private void announce_notification () {
+        ((Gtk.Window) get_root ()).announce (
+            /// TRANSLATORS: first argument is an app name, the second and third arguments are notification summary and body
+            _("Notification from %s: %s %s").printf (
+                notification.app_name,
+                notification.summary,
+                notification.body
+            ), HIGH
+        );
     }
 
     private void released () {

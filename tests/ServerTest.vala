@@ -193,6 +193,17 @@ private void test_replace_and_close () {
     assert_cmpuint (notify ("Downloaded", "100%", {}, null, id), CompareOperator.EQ, id);
     assert_nonnull (window_with ("Downloaded"));
 
+    // However often it is replaced, the bubble holds no more than what it shows and what slides away
+    for (int i = 0; i < 20; i++) {
+        notify ("Downloaded", "%d files".printf (i), {}, null, id);
+    }
+    var stack = find_all<Gtk.Stack> (window_with ("Downloaded"))[0];
+    var held = 0;
+    for (var child = stack.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        held++;
+    }
+    assert_cmpint (held, CompareOperator.LE, 2);
+
     Error? failure;
     call ("CloseNotification", new Variant ("(u)", id), out failure);
     assert_no_error (failure);
@@ -401,8 +412,33 @@ private void test_images () {
     masked = find_all<Notifications.MaskedImage> (window_with ("File image"));
     assert_cmpint (masked.length, CompareOperator.EQ, 1);
     assert_cmpint (masked[0].pixbuf.width, CompareOperator.EQ, 3);
+    // A photograph is decoded no larger than it is shown, whether named by path or by URI
+    try {
+        var photo = new Gdk.Pixbuf (RGB, false, 8, 600, 300);
+        photo.fill (0);
+        photo.save (path, "png");
+        hints = no_hints ();
+        hints["image-path"] = File.new_for_path (path).get_uri ();
+    } catch (Error e) {
+        error (e.message);
+    }
+    notify ("Photo", "x", {}, hints);
+    masked = find_all<Notifications.MaskedImage> (window_with ("Photo"));
+    assert_cmpint (masked.length, CompareOperator.EQ, 1);
+    assert_cmpint (masked[0].pixbuf.width, CompareOperator.EQ, 120);
+    assert_cmpint (masked[0].pixbuf.height, CompareOperator.EQ, 60);
     FileUtils.remove (path);
     DirUtils.remove (Path.get_dirname (path));
+
+    var large = new VariantBuilder (new VariantType ("ay"));
+    for (int i = 0; i < 200 * 100 * 4; i++) {
+        large.add ("y", (uchar) 128);
+    }
+    hints = no_hints ();
+    hints["image-data"] = new Variant ("(iiibii@ay)", 200, 100, 800, true, 8, 4, large.end ());
+    notify ("Large raw image", "x", {}, hints);
+    masked = find_all<Notifications.MaskedImage> (window_with ("Large raw image"));
+    assert_cmpint (masked[0].pixbuf.width, CompareOperator.EQ, 120);
 }
 
 int main (string[] args) {
