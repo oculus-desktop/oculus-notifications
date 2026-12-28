@@ -45,7 +45,7 @@ public class Notifications.Confirmation : AbstractBubble {
             margin_end = 6,
             width_request = 258
         };
-        progressbar.add_css_class (Granite.STYLE_CLASS_FLAT);
+        progressbar.add_css_class ("flat");
 
         var contents = new Gtk.Box (HORIZONTAL, 6);
         contents.append (stack);
