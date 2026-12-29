@@ -3,7 +3,7 @@ executable(
     'Application.vala',
     'MainWindow.vala',
     dependencies : [
-        dependency ('granite-7', version: '>=7.7.0'),
+        dependency ('granite-9', version: '>=9.0.0'),
         dependency ('gtk4'),
     ],
     install : true
